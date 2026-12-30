@@ -62,6 +62,9 @@ func (c *Connector) Acknowledge(context.Context, domain.Connection, []domain.Ext
 // abortada: um retrato parcial faria reservas parecerem canceladas.
 func (c *Connector) Pull(ctx context.Context, connection domain.Connection, mappings []domain.Mapping) (domain.PullResult, error) {
 	result := domain.PullResult{Snapshot: true}
+	// "Hoje" é lido uma vez por rodada e passado adiante: assim skip não
+	// depende do relógio e pode ser testada com datas fixas.
+	today := kernel.Today(time.UTC)
 	for _, mapping := range mappings {
 		if mapping.ICalImportURL == "" {
 			continue
@@ -71,7 +74,7 @@ func (c *Connector) Pull(ctx context.Context, connection domain.Connection, mapp
 			return domain.PullResult{}, fmt.Errorf("ical: lendo o calendário do canal: %w", err)
 		}
 		for _, event := range events {
-			if skip(connection.Channel, event) {
+			if skip(connection.Channel, event, today) {
 				continue
 			}
 			result.Reservations = append(result.Reservations, domain.ExternalReservation{
@@ -95,8 +98,11 @@ func (c *Connector) Pull(ctx context.Context, connection domain.Connection, mapp
 // importar o NOSSO calendário. Importá-los de volta criaria um eco infinito.
 // Já a Booking.com rotula tudo como "CLOSED - Not available", reserva ou não,
 // então lá não há como filtrar.
-func skip(channel domain.Channel, event Event) bool {
-	if event.End.Before(kernel.Today(time.UTC)) {
+//
+// Recebe "today" como parâmetro em vez de consultar o relógio: com datas
+// fixas, um teste que passa hoje não pode começar a falhar no mês que vem.
+func skip(channel domain.Channel, event Event, today kernel.Date) bool {
+	if event.End.Before(today) {
 		return true // estadia já encerrada
 	}
 	summary := strings.ToLower(event.Summary)
