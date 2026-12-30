@@ -15,7 +15,9 @@ coverage.*
 # Node / Next.js
 node_modules/
 .next/
-out/
+# Export estático do Next.js. Ancorado em /web: um "out/" solto ignoraria
+# também as pastas internal/adapter/out dos serviços Go.
+/web/out/
 *.tsbuildinfo
 next-env.d.ts
 
