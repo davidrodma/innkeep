@@ -47,13 +47,37 @@ func TestParseAirbnbCalendar(t *testing.T) {
 
 func TestSkipEchoOfOurOwnBlocks(t *testing.T) {
 	events, _ := Parse([]byte(airbnbCalendar))
+	// Data fixa anterior aos eventos do calendário de exemplo: o teste não
+	// depende do dia em que roda.
+	today := kernel.MustParseDate("2026-11-01")
 	// Reimportar os bloqueios "Not available" criaria um eco infinito entre
 	// o nosso calendário e o do Airbnb.
-	if !skip("AIRBNB", events[1]) {
+	if !skip("AIRBNB", events[1], today) {
 		t.Fatal("bloqueio do Airbnb deveria ser ignorado")
 	}
-	if skip("AIRBNB", events[0]) {
+	if skip("AIRBNB", events[0], today) {
 		t.Fatal("reserva do Airbnb não deveria ser ignorada")
+	}
+}
+
+func TestSkipFinishedStays(t *testing.T) {
+	events, _ := Parse([]byte(airbnbCalendar))
+	reserved := events[0] // 2026-11-20 → 2026-11-23
+	tests := []struct {
+		name  string
+		today string
+		want  bool
+	}{
+		{"estadia futura é importada", "2026-11-01", false},
+		{"dia do check-out ainda conta", "2026-11-23", false},
+		{"estadia encerrada é ignorada", "2026-11-24", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := skip("AIRBNB", reserved, kernel.MustParseDate(tt.today)); got != tt.want {
+				t.Fatalf("skip com hoje=%s: obtido %v, esperado %v", tt.today, got, tt.want)
+			}
+		})
 	}
 }
 
